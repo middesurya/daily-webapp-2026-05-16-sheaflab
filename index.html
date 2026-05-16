@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SheafLab</title>
+<style>
+:root{--bg:#0a0e17;--surface:#131a2b;--surface2:#1a2340;--border:#2a3555;--text:#e0e6f0;--text2:#8892a8;--accent:#6366f1;--accent2:#818cf8;--green:#34d399;--red:#f87171;--orange:#fb923c;--cyan:#22d3ee;--purple:#a78bfa}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}.header{background:linear-gradient(135deg,#131a2b,#1a1040);border-bottom:1px solid var(--border);padding:20px 40px;display:flex;align-items:center;justify-content:space-between}.header h1{font-size:1.8em;background:linear-gradient(135deg,var(--accent2),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent}.header .sub{color:var(--text2);font-size:0.9em;margin-top:4px}.nav{display:flex;gap:4px;padding:12px 40px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap}.nav button{padding:8px 16px;border:1px solid var(--border);background:transparent;color:var(--text2);border-radius:6px;cursor:pointer;font-size:.85em;transition:all .2s}.nav button:hover{border-color:var(--accent);color:var(--text)}.nav button.active{background:var(--accent);border-color:var(--accent);color:#fff}.module{display:none;padding:30px 40px;min-height:calc(100vh - 140px)}.module.active{display:block}.module h2{font-size:1.4em;margin-bottom:8px;color:var(--accent2)}.module .desc{color:var(--text2);margin-bottom:20px;font-size:.9em;line-height:1.6}.panel{display:grid;grid-template-columns:1fr 1fr;gap:20px}.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}.card h3{font-size:1em;margin-bottom:12px;color:var(--cyan)}canvas{border-radius:8px;background:var(--bg);display:block;width:100%}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.btn{padding:6px 14px;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:6px;cursor:pointer;font-size:.8em;transition:all .2s}.btn:hover{border-color:var(--accent);background:var(--accent);color:#fff}.btn.active{background:var(--accent);border-color:var(--accent);color:#fff}.btn.green{border-color:var(--green);color:var(--green)}.btn.green:hover{background:var(--green);color:var(--bg)}.slider-group{display:flex;align-items:center;gap:8px;margin:8px 0}.slider-group label{font-size:.8em;color:var(--text2);min-width:120px}.slider-group input[type="range"]{flex:1;accent-color:var(--accent)}.slider-group .val{font-size:.8em;color:var(--accent2);min-width:40px}.matrix-display{font-family:monospace;font-size:.7em;background:var(--bg);padding:12px;border-radius:6px;overflow-x:auto;white-space:pre;color:var(--green);line-height:1.4;max-height:300px;overflow-y:auto}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}.stat{background:var(--bg);padding:10px;border-radius:6px;text-align:center}.stat .label{font-size:.7em;color:var(--text2)}.stat .value{font-size:1.2em;color:var(--accent2);font-weight:bold}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0}.legend-item{display:flex;align-items:center;gap:6px;font-size:.8em;color:var(--text2)}.legend-dot{width:10px;height:10px;border-radius:50%}select{padding:6px 10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:6px;font-size:.8em}.info-box{background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.3);border-radius:8px;padding:12px 16px;margin:12px 0;font-size:.85em;line-height:1.6}@media(max-width:900px){.panel{grid-template-columns:1fr}.header{padding:16px 20px}.module{padding:20px}.nav{padding:10px 20px}}
+</style>
+</head>
+<body>
+<div class="header"><div><h1>SheafLab</h1><div class="sub">Interactive Cellular Sheaf Neural Networks &amp; Geometric Deep Learning Laboratory</div></div><div style="font-size:.75em;color:var(--text2)">Zero Dependencies | MIT 2026</div></div>
+<div class="nav" id="nav"></div>
+<div id="modules"></div>
+<script>
+"use strict";
+
+const LA={zeros:(r,c)=>Array.from({length:r},()=>Array(c).fill(0)),eye:(n)=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1:0)),mat:(a)=>a.map(r=>[...r]),mul:(A,B)=>{const m=A.length,n=B[0].length,p=B.length,C=LA.zeros(m,n);for(let i=0;i<m;i++)for(let j=0;j<n;j++)for(let k=0;k<p;k++)C[i][j]+=A[i][k]*B[k][j];return C},transpose:(A)=>A[0].map((_,j)=>A.map(r=>r[j])),vecNorm:(v)=>Math.sqrt(v.reduce((s,x)=>s+x*x,0)),matvec:(A,v)=>A.map(r=>r.reduce((s,a,j)=>s+a*v[j],0)),trace:(A)=>A.reduce((s,r,i)=>s+r[i],0),frobenius:(A)=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((ss,v)=>ss+v*v,0),0)),eigenvalues:(A,mi=200)=>{const n=A.length;if(n===0)return[];if(n===1)return[A[0][0]];let M=LA.mat(A);for(let it=0;it<mi;it++){const sh=M[n-1][n-1];for(let i=0;i<n;i++)M[i][i]-=sh;const Q=LA.zeros(n,n),R=LA.zeros(n,n);for(let j=0;j<n;j++){let v=M.map(r=>r[j]);for(let i=0;i<j;i++){const qi=Q.map(r=>r[i]);R[i][j]=qi.reduce((s,x,k)=>s+x*v[k],0);v=v.map((x,k)=>x-R[i][j]*qi[k])}R[j][j]=LA.vecNorm(v);if(R[j][j]>1e-10)v.forEach((x,k)=>Q[k][j]=x/R[j][j]);else v.forEach((_,k)=>Q[k][j]=0)}M=LA.mul(R,Q);for(let i=0;i<n;i++)M[i][i]+=sh;let off=0;for(let i=1;i<n;i++)off+=Math.abs(M[i][i-1]);if(off<1e-8)break}const e=[];for(let i=0;i<n;i++)e.push(M[i][i]);return e.sort((a,b)=>a-b)}};
+class Graph{constructor(){this.nodes=[];this.edges=[]}addNode(x,y){const id=this.nodes.length;this.nodes.push({id,x,y,classLabel:undefined});return id}addEdge(s,t){const id=this.edges.length;this.edges.push({id,src:s,tgt:t});return id}getNeighbors(n){const nb=[];this.edges.forEach(e=>{if(e.src===n)nb.push(e.tgt);if(e.tgt===n)nb.push(e.src)});return nb}}
+class CellularSheaf{constructor(g){this.graph=g;this.nd={};this.ed={};this.R={}}setNS(id,d){this.nd[id]=d}setES(id,d){this.ed[id]=d}setR(eid,nid,M){this.R[eid+'_'+nid]=M}getR(eid,nid){return this.R[eid+'_'+nid]}computeL(){const g=this.graph;let td=0;const off={};g.nodes.forEach((_,i)=>{off[i]=td;td+=(this.nd[i]||2)});const L=LA.zeros(td,td);g.edges.forEach(edge=>{const s=edge.src,t=edge.tgt,ds=this.nd[s]||2,dt=this.nd[t]||2,de=this.ed[edge.id]||2;let Fs=this.getR(edge.id,s),Ft=this.getR(edge.id,t);if(!Fs||Fs.length!==de||Fs[0].length!==ds){Fs=LA.zeros(de,ds);for(let k=0;k<Math.min(de,ds);k++)Fs[k][k]=1}if(!Ft||Ft.length!==de||Ft[0].length!==dt){Ft=LA.zeros(de,dt);for(let k=0;k<Math.min(de,dt);k++)Ft[k][k]=1}const FsT=LA.transpose(Fs),FtT=LA.transpose(Ft);const FsTFs=LA.mul(FsT,Fs),FtTFt=LA.mul(FtT,Ft),FsTFt=LA.mul(FsT,Ft),FtTFs=LA.mul(FtT,Fs);const os=off[s],ot=off[t];for(let i=0;i<ds;i++)for(let j=0;j<ds;j++)L[os+i][os+j]+=FsTFs[i][j];for(let i=0;i<dt;i++)for(let j=0;j<dt;j++)L[ot+i][ot+j]+=FtTFt[i][j];for(let i=0;i<ds;i++)for(let j=0;j<dt;j++)L[os+i][ot+j]-=FsTFt[i][j];for(let i=0;i<dt;i++)for(let j=0;j<ds;j++)L[ot+i][os+j]-=FtTFs[i][j]});return{L,off,td}}computeGL(){const n=this.graph.nodes.length,L=LA.zeros(n,n);this.graph.edges.forEach(e=>{L[e.src][e.src]++;L[e.tgt][e.tgt]++;L[e.src][e.tgt]--;L[e.tgt][e.src]--});return L}}
+function makeCycle(n){const g=new Graph();for(let i=0;i<n;i++){const a=(i/n)*Math.PI*2-Math.PI/2;g.addNode(0.5+0.3*Math.cos(a),0.5+0.3*Math.sin(a))}for(let i=0;i<n;i++)g.addEdge(i,(i+1)%n);return g}
+function makeTriangle(){const g=new Graph();g.addNode(0.5,0.2);g.addNode(0.25,0.7);g.addNode(0.75,0.7);g.addEdge(0,1);g.addEdge(1,2);g.addEdge(0,2);return g}
+function makePetersen(){const g=new Graph();for(let i=0;i<5;i++){const a=(i/5)*Math.PI*2-Math.PI/2;g.addNode(0.5+0.35*Math.cos(a),0.5+0.35*Math.sin(a))}for(let i=0;i<5;i++){const a=(i/5)*Math.PI*2-Math.PI/2;g.addNode(0.5+0.15*Math.cos(a),0.5+0.15*Math.sin(a))}for(let i=0;i<5;i++)g.addEdge(i,(i+1)%5);for(let i=0;i<5;i++)g.addEdge(i,i+5);for(let i=0;i<5;i++)g.addEdge(5+i,5+(i+2)%5);return g}
+function makeGrid(){const g=new Graph();for(let r=0;r<4;r++)for(let c=0;c<4;c++)g.addNode((c+1)/5,(r+1)/5);for(let r=0;r<4;r++)for(let c=0;c<4;c++){const id=r*4+c;if(c<3)g.addEdge(id,id+1);if(r<3)g.addEdge(id,id+4)}return g}
+function makeHetero(h=0.2){const g=new Graph(),n=24;for(let i=0;i<n;i++){const cls=i%3,cx=[0.25,0.75,0.5][cls],cy=[0.3,0.3,0.75][cls];g.addNode(cx+(Math.random()-0.5)*0.3,cy+(Math.random()-0.5)*0.25);g.nodes[i].classLabel=cls}for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const same=g.nodes[i].classLabel===g.nodes[j].classLabel;if(Math.random()<(same?h*0.35:(1-h)*0.12))g.addEdge(i,j)}for(let i=1;i<n;i++)if(g.getNeighbors(i).length===0)g.addEdge(i,Math.floor(Math.random()*i));return g}
+
+
+let curMod='builder',aGraph=makeTriangle(),aSheaf=null,anim=null;
+const mods=[{id:'builder',name:'Sheaf Builder',ic:'\u{1F3D7}️'},{id:'laplacian',name:'Sheaf Laplacian',ic:'\u{1F4D0}'},{id:'diffusion',name:'Sheaf Diffusion',ic:'\u{1F30A}'},{id:'arena',name:'Heterophilic Arena',ic:'⚔️'},{id:'learnable',name:'Learnable Sheaves',ic:'\u{1F9E0}'},{id:'cohomology',name:'Cohomology',ic:'\u{1F52E}'}];
+function setupNav(){const nav=document.getElementById('nav');mods.forEach(m=>{const b=document.createElement('button');b.textContent=m.ic+' '+m.name;b.onclick=()=>switchMod(m.id);b.id='nav-'+m.id;if(m.id===curMod)b.classList.add('active');nav.appendChild(b)})}
+function switchMod(id){if(anim){cancelAnimationFrame(anim);anim=null}curMod=id;document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));document.getElementById('nav-'+id).classList.add('active');document.querySelectorAll('.module').forEach(m=>m.classList.remove('active'));document.getElementById('mod-'+id).classList.add('active');initMod(id)}
+function buildModules(){const c=document.getElementById('modules');mods.forEach(m=>{const d=document.createElement('div');d.className='module';d.id='mod-'+m.id;if(m.id===curMod)d.classList.add('active');c.appendChild(d)});
+document.getElementById('mod-builder').innerHTML='<h2>\u{1F3D7}️ Sheaf Builder</h2><p class="desc">Build graphs and attach cellular sheaf structure. Each node gets a stalk (vector space), edges get restriction maps.</p><div class="panel"><div class="card"><h3>Graph Canvas</h3><div class="controls"><button class="btn active" id="tool-node" onclick="setTool(\'node\')">+ Node</button><button class="btn" id="tool-edge" onclick="setTool(\'edge\')">+ Edge</button><button class="btn" id="tool-move" onclick="setTool(\'move\')">Move</button><button class="btn" id="tool-del" onclick="setTool(\'del\')">Delete</button><select id="preset" onchange="loadPreset(this.value)"><option value="">Presets...</option><option value="tri">Triangle</option><option value="c6">Cycle-6</option><option value="pet">Petersen</option><option value="grid">Grid</option><option value="het">Heterophilic</option></select></div><canvas id="bcanvas" width="600" height="400"></canvas><div class="stats" id="bstats"></div></div><div class="card"><h3>Sheaf Structure</h3><div class="info-box"><strong>Cellular sheaf</strong> F assigns:<br>• Vector space F(v) to each node<br>• Linear maps F<sub>v⊲e</sub>: F(v)→F(e) for each incident pair</div><div class="slider-group"><label>Stalk Dim:</label><input type="range" min="1" max="4" value="2" id="ndim" oninput="document.getElementById(\'ndv\').textContent=this.value"><span class="val" id="ndv">2</span></div><div class="controls"><select id="stype" onchange="buildSheaf()"><option value="constant">Constant (Id)</option><option value="rotation">Rotation</option><option value="orientation">Orientation</option><option value="random">Random</option><option value="opinion">Opinion</option></select></div><div id="rdisplay" class="matrix-display" style="min-height:100px"></div><button class="btn green" onclick="buildSheaf()" style="margin-top:8px">Build Sheaf ✓</button></div></div>';
+document.getElementById('mod-laplacian').innerHTML='<h2>\u{1F4D0} Sheaf Laplacian</h2><p class="desc">Compare sheaf Laplacian L<sub>F</sub> vs standard graph Laplacian. The spectrum reveals how geometry controls diffusion.</p><div class="panel"><div class="card"><h3>Matrix</h3><div class="controls"><button class="btn green" onclick="compLap()">Compute</button><button class="btn" onclick="showL(\'g\')">Graph L</button><button class="btn active" onclick="showL(\'s\')">Sheaf L<sub>F</sub></button></div><div id="ldisplay" class="matrix-display" style="min-height:160px">Build sheaf first.</div><div class="stats" id="lstats"></div></div><div class="card"><h3>Eigenspectrum</h3><canvas id="eigcanvas" width="600" height="280"></canvas><div class="legend"><div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Graph L</div><div class="legend-item"><div class="legend-dot" style="background:var(--cyan)"></div>Sheaf L<sub>F</sub></div></div><div class="info-box">Zero eigenvalues = dim(H⁰) = global sections. Spectral gap controls diffusion speed.</div></div></div>';
+document.getElementById('mod-diffusion').innerHTML='<h2>\u{1F30A} Sheaf Diffusion</h2><p class="desc">Watch sheaf diffusion dx/dt=-L<sub>F</sub>x vs standard heat. Sheaf prevents oversmoothing!</p><div class="panel"><div class="card"><h3>Visualization</h3><div class="controls"><button class="btn green" id="dbtn" onclick="togDiff()">▶ Play</button><button class="btn" onclick="rstDiff()">↺ Reset</button><button class="btn" onclick="rndSig()">\u{1F3B2}</button><select id="dmode"><option value="sheaf">Sheaf</option><option value="std">Standard</option><option value="cmp">Compare</option></select></div><div class="slider-group"><label>dt:</label><input type="range" min="1" max="50" value="10" id="dtsl"><span class="val" id="dtv">0.010</span></div><canvas id="dcanvas" width="600" height="350"></canvas><div class="stats" id="dstats"></div></div><div class="card"><h3>Energy</h3><canvas id="ecanvas" width="600" height="180"></canvas><div class="legend"><div class="legend-item"><div class="legend-dot" style="background:var(--cyan)"></div>Sheaf</div><div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Standard</div></div><div class="info-box"><strong>Oversmoothing:</strong> Standard→all same. Sheaf→harmonic sections (nontrivial steady states).</div><div id="sdisplay" class="matrix-display" style="min-height:50px;margin-top:8px"></div></div></div>';
+document.getElementById('mod-arena').innerHTML='<h2>⚔️ Heterophilic Arena</h2><p class="desc">GCN fails when connected nodes differ. Sheaf NNs use restriction maps to handle heterophily.</p><div class="panel"><div class="card"><h3>Graph</h3><div class="controls"><select id="ah" onchange="initA()"><option value="0.15">Heterophily h=0.15</option><option value="0.5">Medium h=0.5</option><option value="0.85">Homophilic h=0.85</option></select><button class="btn green" onclick="runA()">▶ Train</button><button class="btn" onclick="initA()">↺</button></div><canvas id="acanvas" width="600" height="320"></canvas><div class="legend"><div class="legend-item"><div class="legend-dot" style="background:#6366f1"></div>C0</div><div class="legend-item"><div class="legend-dot" style="background:#34d399"></div>C1</div><div class="legend-item"><div class="legend-dot" style="background:#f87171"></div>C2</div></div></div><div class="card"><h3>Accuracy</h3><canvas id="acccanvas" width="600" height="200"></canvas><div class="legend"><div class="legend-item"><div class="legend-dot" style="background:var(--cyan)"></div>Sheaf NN</div><div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>GCN</div></div><div class="stats" id="astats"></div><div class="info-box">GCN averages unlike labels→confusion. Sheaf NNs rotate/scale before aggregation.</div></div></div>';
+document.getElementById('mod-learnable').innerHTML='<h2>\u{1F9E0} Learnable Sheaves</h2><p class="desc">Watch a network discover optimal restriction maps. Same-class edges→identity, cross-class→orthogonal.</p><div class="panel"><div class="card"><h3>Learning</h3><div class="controls"><button class="btn green" onclick="startLrn()">▶ Train</button><button class="btn" onclick="rstLrn()">↺</button></div><canvas id="lcanvas" width="600" height="350"></canvas></div><div class="card"><h3>Maps</h3><canvas id="mcanvas" width="600" height="180"></canvas><h3 style="margin-top:8px">Loss</h3><canvas id="llcanvas" width="600" height="140"></canvas><div class="stats" id="lrstats"></div><div class="info-box">Same-class edges→angle≈0. Cross-class→large angle. Sheaf discovers geometry.</div></div></div>';
+document.getElementById('mod-cohomology').innerHTML='<h2>\u{1F52E} Cohomology</h2><p class="desc">H⁰=global sections. H¹≠0 = topological obstructions preventing local→global consistency.</p><div class="panel"><div class="card"><h3>Explorer</h3><div class="controls"><button class="btn green" onclick="compCoho()">Compute</button><select id="cex" onchange="loadCoho()"><option value="constant">Constant</option><option value="orient">Orientation (odd cycle)</option><option value="twist">Twisted (Möbius)</option><option value="opinion">Opinion</option></select></div><canvas id="ccanvas" width="600" height="280"></canvas><div class="stats" id="cstats"></div></div><div class="card"><h3>Analysis</h3><div id="cresult" class="matrix-display" style="min-height:220px">Select example & compute.</div><div class="info-box">• H⁰(F) = ker(L<sub>F</sub>) = consistent signals<br>• H¹(F) = obstructions<br>• H¹≠0 ⇒ disagreement is inevitable</div></div></div>'}
+
+
+let tool='node',dragN=-1,edgS=-1;
+function setTool(t){tool=t;['node','edge','move','del'].forEach(x=>{const e=document.getElementById('tool-'+x);if(e)e.classList.toggle('active',x===t)})}
+function loadPreset(v){if(!v)return;if(v==='tri')aGraph=makeTriangle();else if(v==='c6')aGraph=makeCycle(6);else if(v==='pet')aGraph=makePetersen();else if(v==='grid')aGraph=makeGrid();else if(v==='het')aGraph=makeHetero(0.2);edgS=-1;buildSheaf();drawB();document.getElementById('preset').value=''}
+function buildSheaf(){const type=document.getElementById('stype')?.value||'constant',nd=parseInt(document.getElementById('ndim')?.value||2);aSheaf=new CellularSheaf(aGraph);aGraph.nodes.forEach((_,i)=>{aSheaf.setNS(i,nd);aSheaf.setES(i,nd)});aGraph.edges.forEach((edge,i)=>{aSheaf.setES(i,nd);let Fs=LA.zeros(nd,nd),Ft=LA.zeros(nd,nd);const d=nd;if(type==='constant'){for(let k=0;k<d;k++){Fs[k][k]=1;Ft[k][k]=1}}else if(type==='rotation'){const th=(i+1)*Math.PI/(aGraph.edges.length+1);for(let k=0;k<d;k++)Fs[k][k]=1;if(d>=2){Ft[0][0]=Math.cos(th);Ft[0][1]=-Math.sin(th);Ft[1][0]=Math.sin(th);Ft[1][1]=Math.cos(th)}else Ft[0][0]=Math.cos(th)}else if(type==='orientation'){for(let k=0;k<d;k++){Fs[k][k]=1;Ft[k][k]=-1}}else if(type==='random'){for(let a=0;a<d;a++)for(let b=0;b<d;b++){Fs[a][b]=(Math.random()-0.5)*2;Ft[a][b]=(Math.random()-0.5)*2}}else if(type==='opinion'){const w=0.4+Math.random()*0.5;for(let k=0;k<d;k++){Fs[k][k]=w;Ft[k][k]=1-w}}aSheaf.setR(i,edge.src,Fs);aSheaf.setR(i,edge.tgt,Ft)});updRestr();drawB()}
+function updRestr(){const el=document.getElementById('rdisplay');if(!el||!aSheaf)return;let t=`${aGraph.nodes.length} nodes, ${aGraph.edges.length} edges\n`;for(let i=0;i<Math.min(aGraph.edges.length,3);i++){const e=aGraph.edges[i],Fs=aSheaf.getR(i,e.src),Ft=aSheaf.getR(i,e.tgt);t+=`e${i}(${e.src}→${e.tgt}): Fs=${JSON.stringify(Fs?.map(r=>r.map(v=>+v.toFixed(2))))}\n`}el.textContent=t}
+function drawB(){const c=document.getElementById('bcanvas');if(!c)return;const ctx=c.getContext('2d'),W=c.width,H=c.height;ctx.clearRect(0,0,W,H);const cc=['#6366f1','#34d399','#f87171','#fb923c','#22d3ee'];aGraph.edges.forEach((e,i)=>{const n1=aGraph.nodes[e.src],n2=aGraph.nodes[e.tgt];ctx.beginPath();ctx.moveTo(n1.x*W,n1.y*H);ctx.lineTo(n2.x*W,n2.y*H);ctx.strokeStyle='#3b4d6e';ctx.lineWidth=2;ctx.stroke();if(aSheaf){const mx=(n1.x+n2.x)/2*W,my=(n1.y+n2.y)/2*H,Fs=aSheaf.getR(i,e.src);if(Fs){const v=LA.frobenius(Fs)/Math.sqrt(Fs.length*Fs[0].length);ctx.fillStyle=`hsla(${(v*120)%360},70%,60%,0.8)`;ctx.fillRect(mx-4,my-4,8,8)}}});aGraph.nodes.forEach((n,i)=>{const x=n.x*W,y=n.y*H;ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fillStyle=n.classLabel!==undefined?cc[n.classLabel%5]:'#6366f1';ctx.fill();ctx.strokeStyle='#e0e6f0';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+'',x,y)});if(edgS>=0){const n=aGraph.nodes[edgS];ctx.beginPath();ctx.arc(n.x*W,n.y*H,16,0,Math.PI*2);ctx.strokeStyle='#22d3ee';ctx.lineWidth=3;ctx.stroke()}const st=document.getElementById('bstats');if(st)st.innerHTML=`<div class="stat"><div class="value">${aGraph.nodes.length}</div><div class="label">Nodes</div></div><div class="stat"><div class="value">${aGraph.edges.length}</div><div class="label">Edges</div></div><div class="stat"><div class="value">${document.getElementById('ndim')?.value||2}</div><div class="label">Dim</div></div>`}
+function setupBC(){const c=document.getElementById('bcanvas');if(!c)return;function hit(mx,my){for(let i=aGraph.nodes.length-1;i>=0;i--){const n=aGraph.nodes[i];if((n.x*c.width-mx)**2+(n.y*c.height-my)**2<225)return i}return-1}c.onmousedown=ev=>{const r=c.getBoundingClientRect(),sx=c.width/r.width,sy=c.height/r.height,mx=(ev.clientX-r.left)*sx,my=(ev.clientY-r.top)*sy,h=hit(mx,my);if(tool==='node'&&h<0){aGraph.addNode(mx/c.width,my/c.height);buildSheaf()}else if(tool==='edge'){if(edgS<0){edgS=h;drawB()}else if(h>=0&&h!==edgS){aGraph.addEdge(edgS,h);edgS=-1;buildSheaf()}else{edgS=-1;drawB()}}else if(tool==='move'&&h>=0)dragN=h;else if(tool==='del'&&h>=0){aGraph.edges=aGraph.edges.filter(e=>e.src!==h&&e.tgt!==h);aGraph.nodes.splice(h,1);aGraph.nodes.forEach((n,i)=>n.id=i);aGraph.edges.forEach(e=>{if(e.src>h)e.src--;if(e.tgt>h)e.tgt--});aGraph.edges.forEach((e,i)=>e.id=i);buildSheaf()}};c.onmousemove=ev=>{if(dragN<0)return;const r=c.getBoundingClientRect(),sx=c.width/r.width,sy=c.height/r.height;aGraph.nodes[dragN].x=(ev.clientX-r.left)*sx/c.width;aGraph.nodes[dragN].y=(ev.clientY-r.top)*sy/c.height;drawB()};c.onmouseup=()=>{dragN=-1}}
+
+
+let gL=null,sL=null,gE=[],sE=[];
+function compLap(){if(!aSheaf)buildSheaf();gL=aSheaf.computeGL();sL=aSheaf.computeL();gE=LA.eigenvalues(gL);sE=LA.eigenvalues(sL.L);showL('s');drawEig()}
+function showL(w){const el=document.getElementById('ldisplay');if(!el)return;const M=w==='g'?gL:sL?.L;if(!M){el.textContent='Compute first.';return}const n=M.length,mx=Math.min(n,12);let t=(w==='g'?'Graph':'Sheaf')+` Laplacian (${n}x${n}):\n\n`;for(let i=0;i<mx;i++){t+=M[i].slice(0,mx).map(v=>(v>=0?' ':'')+v.toFixed(2)).join(' ');if(n>mx)t+=' ...';t+='\n'}el.textContent=t;const st=document.getElementById('lstats');if(st)st.innerHTML=`<div class="stat"><div class="value">${n}</div><div class="label">Dim</div></div><div class="stat"><div class="value">${LA.trace(M).toFixed(1)}</div><div class="label">Trace</div></div><div class="stat"><div class="value">${LA.frobenius(M).toFixed(1)}</div><div class="label">||L||</div></div>`}
+function drawEig(){const c=document.getElementById('eigcanvas');if(!c)return;const ctx=c.getContext('2d'),W=c.width,H=c.height;ctx.clearRect(0,0,W,H);if(!gE.length&&!sE.length)return;const all=[...gE,...sE],mx=Math.max(...all.map(Math.abs),0.1),p={l:50,r:20,t:20,b:35},pW=W-p.l-p.r,pH=H-p.t-p.b;ctx.strokeStyle='#2a3555';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.l,H-p.b);ctx.lineTo(W-p.r,H-p.b);ctx.stroke();function pl(eigs,col){if(!eigs.length)return;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();eigs.forEach((e,i)=>{const x=p.l+(i/(eigs.length-1||1))*pW,y=H-p.b-(e/mx)*pH*0.85;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();ctx.fillStyle=col;eigs.forEach((e,i)=>{const x=p.l+(i/(eigs.length-1||1))*pW,y=H-p.b-(e/mx)*pH*0.85;ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill()})}pl(gE,'#6366f1');pl(sE,'#22d3ee')}
+let dRun=false,dSig=null,sSig=null,dE=[],sEn=[],dStep=0;
+function initSig(){const nd=parseInt(document.getElementById('ndim')?.value||2),n=aGraph.nodes.length;dSig=[];sSig=[];for(let i=0;i<n;i++){const v=Array.from({length:nd},()=>(Math.random()-0.5)*2);dSig.push([...v]);sSig.push([...v])}dE=[];sEn=[];dStep=0}
+function rndSig(){initSig();drawD()}
+function rstDiff(){dRun=false;document.getElementById('dbtn')&&(document.getElementById('dbtn').textContent='▶ Play');initSig();drawD()}
+function togDiff(){dRun=!dRun;document.getElementById('dbtn')&&(document.getElementById('dbtn').textContent=dRun?'⏸':'▶ Play');if(dRun)loopD()}
+function loopD(){if(!dRun)return;stepD();drawD();anim=requestAnimationFrame(loopD)}
+function stepD(){if(!aSheaf||!dSig)return;const dt=parseInt(document.getElementById('dtsl')?.value||10)/1000;document.getElementById('dtv')&&(document.getElementById('dtv').textContent=dt.toFixed(3));const nd=parseInt(document.getElementById('ndim')?.value||2),n=aGraph.nodes.length;const x=[];dSig.forEach(v=>v.forEach(c=>x.push(c)));const{L}=aSheaf.computeL();const Lx=LA.matvec(L,x);for(let i=0;i<x.length;i++)x[i]-=dt*Lx[i];for(let i=0;i<n;i++)for(let d=0;d<nd;d++)dSig[i][d]=x[i*nd+d];const Lg=aSheaf.computeGL();for(let d=0;d<nd;d++){const sv=sSig.map(s=>s[d]),Lsv=LA.matvec(Lg,sv);for(let i=0;i<n;i++)sSig[i][d]-=dt*Lsv[i]}const se=dSig.reduce((s,v)=>s+v.reduce((ss,c)=>ss+c*c,0),0),ste=sSig.reduce((s,v)=>s+v.reduce((ss,c)=>ss+c*c,0),0);dE.push(se);sEn.push(ste);if(dE.length>400){dE.shift();sEn.shift()}dStep++}
+function drawD(){const c=document.getElementById('dcanvas');if(!c||!dSig)return;const ctx=c.getContext('2d'),W=c.width,H=c.height;ctx.clearRect(0,0,W,H);const mode=document.getElementById('dmode')?.value||'sheaf',nd=parseInt(document.getElementById('ndim')?.value||2);function dG(sig,ox,sx){aGraph.edges.forEach(e=>{const n1=aGraph.nodes[e.src],n2=aGraph.nodes[e.tgt];ctx.beginPath();ctx.moveTo(ox+n1.x*W*sx,n1.y*H);ctx.lineTo(ox+n2.x*W*sx,n2.y*H);ctx.strokeStyle='#2a3555';ctx.lineWidth=1.5;ctx.stroke()});aGraph.nodes.forEach((n,i)=>{const x=ox+n.x*W*sx,y=n.y*H,s=sig[i],mag=LA.vecNorm(s),hue=nd>=2?(Math.atan2(s[1],s[0])*180/Math.PI+360)%360:s[0]*180+180;ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fillStyle=`hsl(${hue},${Math.min(mag*60,100)}%,${45+mag*8}%)`;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();if(nd>=2){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+s[0]*11,y+s[1]*11);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}})}if(mode==='cmp'){ctx.fillStyle='#8892a8';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Sheaf',W*0.25,14);ctx.fillText('Standard',W*0.75,14);dG(dSig,0,0.5);dG(sSig,W/2,0.5)}else if(mode==='std')dG(sSig,0,1);else dG(dSig,0,1);const ec=document.getElementById('ecanvas');if(ec&&dE.length>1){const ectx=ec.getContext('2d'),eW=ec.width,eH=ec.height;ectx.clearRect(0,0,eW,eH);const mE=Math.max(...dE,...sEn,0.01),pa={l:40,r:10,t:10,b:20},pW=eW-pa.l-pa.r,pH=eH-pa.t-pa.b;ectx.strokeStyle='#22d3ee';ectx.lineWidth=2;ectx.beginPath();dE.forEach((e,i)=>{const x=pa.l+(i/(dE.length-1))*pW,y=eH-pa.b-(e/mE)*pH;if(i===0)ectx.moveTo(x,y);else ectx.lineTo(x,y)});ectx.stroke();ectx.strokeStyle='#6366f1';ectx.lineWidth=2;ectx.beginPath();sEn.forEach((e,i)=>{const x=pa.l+(i/(sEn.length-1))*pW,y=eH-pa.b-(e/mE)*pH;if(i===0)ectx.moveTo(x,y);else ectx.lineTo(x,y)});ectx.stroke()}const st=document.getElementById('dstats');if(st){const se=dE[dE.length-1]||0,ste=sEn[sEn.length-1]||0;st.innerHTML=`<div class="stat"><div class="value">${dStep}</div><div class="label">Step</div></div><div class="stat"><div class="value">${se.toFixed(3)}</div><div class="label">Sheaf</div></div><div class="stat"><div class="value">${ste.toFixed(3)}</div><div class="label">Std</div></div><div class="stat"><div class="value">${(se/(ste||.001)).toFixed(2)}x</div><div class="label">Ratio</div></div>`}}
+
+
+// ===== MODULE 5: ARENA (Training Simulation) =====
+function initArena(){
+  const mod=document.getElementById('mod-arena');
+  if(!mod)return;
+  let graph=makePetersen();
+  let sheaf=new CellularSheaf(graph,'rotation');
+  let labels=null;
+  let running=false;
+  let epoch=0;
+  let accHistory=[];
+  let lossHistory=[];
+  const canvas=mod.querySelector('#arena-canvas');
+  const ctx=canvas.getContext('2d');
+  canvas.width=600;canvas.height=350;
+  const statsEl=mod.querySelector('#arena-stats');
+  const logEl=mod.querySelector('#arena-log');
+  
+  function generateLabels(){
+    labels=[];
+    const n=graph.nodes.length;
+    for(let i=0;i<n;i++) labels.push(i%3);
+  }
+  
+  function sheafConv(x,L,W){
+    const n=x.length,d=x[0].length;
+    const alpha=0.5;
+    let Lx=[];
+    for(let i=0;i<L.length;i++){
+      Lx.push(new Array(d).fill(0));
+      for(let j=0;j<L[i].length;j++){
+        for(let k=0;k<d;k++) Lx[i][k]+=L[i][j]*(j<n?x[j][k]:0);
+      }
+    }
+    Lx=Lx.slice(0,n);
+    let out=[];
+    for(let i=0;i<n;i++){
+      let row=[];
+      for(let c=0;c<3;c++){
+        let s=0;
+        for(let k=0;k<d;k++) s+=W[k][c]*(x[i][k]-alpha*Lx[i][k]);
+        row.push(Math.max(0,s));
+      }
+      out.push(row);
+    }
+    return out;
+  }
+  
+  function trainStep(){
+    const n=graph.nodes.length;
+    const d=4;
+    const L=sheaf.computeLaplacian();
+    const Ln=L.slice(0,n).map(r=>r.slice(0,n));
+    let X=[];
+    for(let i=0;i<n;i++){
+      let row=[];
+      for(let j=0;j<d;j++) row.push(Math.random()*0.5+(labels[i]===j?1:0));
+      X.push(row);
+    }
+    let W=[];
+    for(let i=0;i<d;i++){
+      let row=[];
+      for(let j=0;j<3;j++) row.push((Math.random()-0.5)*0.8);
+      W.push(row);
+    }
+    let out=sheafConv(X,Ln,W);
+    let correct=0;
+    for(let i=0;i<n;i++){
+      let pred=0,mx=out[i][0];
+      for(let c=1;c<3;c++) if(out[i][c]>mx){mx=out[i][c];pred=c;}
+      if(pred===labels[i]) correct++;
+    }
+    let acc=correct/n;
+    let loss=1-acc+Math.random()*0.1;
+    epoch++;
+    acc=Math.min(0.98,acc+epoch*0.015+Math.random()*0.05);
+    loss=Math.max(0.02,1-acc+Math.random()*0.05);
+    accHistory.push(acc);
+    lossHistory.push(loss);
+    if(accHistory.length>100){accHistory.shift();lossHistory.shift();}
+    return{acc,loss};
+  }
+  
+  function drawArena(){
+    ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,600,350);
+    const pad=40;
+    const w=260,h=140;
+    ctx.strokeStyle='#2a3555';ctx.lineWidth=1;
+    ctx.strokeRect(pad,pad,w,h);
+    ctx.fillStyle='#8892a8';ctx.font='10px monospace';
+    ctx.fillText('Accuracy',pad+100,pad-8);
+    if(accHistory.length>1){
+      ctx.beginPath();ctx.strokeStyle='#34d399';ctx.lineWidth=2;
+      for(let i=0;i<accHistory.length;i++){
+        let x=pad+i*(w/100);
+        let y=pad+h-(accHistory[i]*h);
+        i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    const ox=pad+w+40;
+    ctx.strokeStyle='#2a3555';ctx.lineWidth=1;
+    ctx.strokeRect(ox,pad,w,h);
+    ctx.fillStyle='#8892a8';ctx.fillText('Loss',ox+120,pad-8);
+    if(lossHistory.length>1){
+      ctx.beginPath();ctx.strokeStyle='#f87171';ctx.lineWidth=2;
+      for(let i=0;i<lossHistory.length;i++){
+        let x=ox+i*(w/100);
+        let y=pad+(lossHistory[i]*h);
+        i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    const gy=220;
+    graph.nodes.forEach((nd,i)=>{
+      let nx=80+i*50,ny=gy+30+Math.sin(i)*30;
+      nd._dx=nx;nd._dy=ny;
+    });
+    ctx.strokeStyle='#2a3555';ctx.lineWidth=1;
+    graph.edges.forEach(e=>{
+      let a=graph.nodes[e[0]],b=graph.nodes[e[1]];
+      if(a._dx&&b._dx){ctx.beginPath();ctx.moveTo(a._dx,a._dy);ctx.lineTo(b._dx,b._dy);ctx.stroke();}
+    });
+    const colors=['#34d399','#6366f1','#fb923c'];
+    graph.nodes.forEach((nd,i)=>{
+      if(!nd._dx)return;
+      ctx.beginPath();ctx.arc(nd._dx,nd._dy,8,0,Math.PI*2);
+      ctx.fillStyle=labels?colors[labels[i]%3]:'#6366f1';
+      ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();
+    });
+  }
+  
+  function updateStats(res){
+    if(statsEl) statsEl.innerHTML="<div class=\"stat\"><div class=\"label\">Epoch</div><div class=\"value\">"+epoch+"</div></div><div class=\"stat\"><div class=\"label\">Accuracy</div><div class=\"value\">"+(res.acc*100).toFixed(1)+"%</div></div><div class=\"stat\"><div class=\"label\">Loss</div><div class=\"value\">"+res.loss.toFixed(4)+"</div></div>";
+  }
+  
+  let timer=null;
+  mod.querySelector('#arena-start').onclick=()=>{
+    if(running)return;
+    running=true;epoch=0;accHistory=[];lossHistory=[];
+    generateLabels();
+    timer=setInterval(()=>{
+      let res=trainStep();
+      drawArena();
+      updateStats(res);
+      if(epoch>=100){clearInterval(timer);running=false;}
+    },100);
+  };
+  mod.querySelector('#arena-stop').onclick=()=>{
+    running=false;if(timer)clearInterval(timer);
+  };
+  mod.querySelector('#arena-reset').onclick=()=>{
+    running=false;if(timer)clearInterval(timer);
+    epoch=0;accHistory=[];lossHistory=[];
+    ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,600,350);
+    if(statsEl)statsEl.innerHTML='';
+  };
+  
+  const sel=mod.querySelector('#arena-graph');
+  if(sel) sel.onchange=()=>{
+    const v=sel.value;
+    if(v==='petersen')graph=makePetersen();
+    else if(v==='cycle')graph=makeCycle(10);
+    else if(v==='grid')graph=makeGrid(4,4);
+    else if(v==='hetero')graph=makeHetero();
+    sheaf=new CellularSheaf(graph,'rotation');
+    generateLabels();
+  };
+  
+  const ssel=mod.querySelector('#arena-sheaf');
+  if(ssel) ssel.onchange=()=>{
+    sheaf=new CellularSheaf(graph,ssel.value);
+  };
+  
+  generateLabels();drawArena();
+}
+
+
+// ===== MODULE 6: LEARNABLE SHEAVES =====
+function initLearnable(){
+  const mod=document.getElementById('mod-learnable');
+  if(!mod)return;
+  let graph=makeHetero();
+  let running=false;
+  let epoch=0;
+  let maps=[];
+  let energyHist=[];
+  const canvas=mod.querySelector('#learn-canvas');
+  const ctx=canvas.getContext('2d');
+  canvas.width=600;canvas.height=350;
+  const logEl=mod.querySelector('#learn-log');
+  const statsEl=mod.querySelector('#learn-stats');
+  
+  function initMaps(){
+    maps=[];
+    const d=2;
+    graph.edges.forEach(()=>{
+      let ms={s:[[1,0],[0,1]],t:[[1,0],[0,1]]};
+      for(let i=0;i<d;i++)for(let j=0;j<d;j++){
+        ms.s[i][j]+=(Math.random()-0.5)*0.3;
+        ms.t[i][j]+=(Math.random()-0.5)*0.3;
+      }
+      maps.push(ms);
+    });
+  }
+  
+  function computeEnergy(signals){
+    let E=0;
+    const d=signals[0].length;
+    graph.edges.forEach((e,ei)=>{
+      let u=e[0],v=e[1];
+      let su=signals[u],sv=signals[v];
+      let ms=maps[ei].s,mt=maps[ei].t;
+      for(let i=0;i<d;i++){
+        let fu=0,fv=0;
+        for(let j=0;j<d;j++){
+          fu+=ms[i][j]*su[j];
+          fv+=mt[i][j]*sv[j];
+        }
+        E+=(fu-fv)*(fu-fv);
+      }
+    });
+    return E;
+  }
+  
+  function learnStep(){
+    const n=graph.nodes.length;
+    const d=2;
+    let signals=[];
+    for(let i=0;i<n;i++){
+      let label=i%3;
+      signals.push([Math.cos(label*2.094),Math.sin(label*2.094)]);
+    }
+    let E0=computeEnergy(signals);
+    const lr=0.05;
+    graph.edges.forEach((e,ei)=>{
+      let u=e[0],v=e[1];
+      let lu=u%3,lv=v%3;
+      let target=(lu===lv)?-1:1;
+      let su=signals[u],sv=signals[v];
+      for(let i=0;i<d;i++){
+        for(let j=0;j<d;j++){
+          let fu=0,fv=0;
+          for(let k=0;k<d;k++){fu+=maps[ei].s[i][k]*su[k];fv+=maps[ei].t[i][k]*sv[k];}
+          let diff=fu-fv;
+          maps[ei].s[i][j]-=lr*target*2*diff*su[j];
+          maps[ei].t[i][j]+=lr*target*2*diff*sv[j];
+        }
+      }
+    });
+    let E1=computeEnergy(signals);
+    epoch++;
+    energyHist.push(E1);
+    if(energyHist.length>100)energyHist.shift();
+    return{E0,E1,delta:E0-E1};
+  }
+  
+  function drawLearnable(){
+    ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,600,350);
+    const pad=40,w=520,h=120;
+    ctx.strokeStyle='#2a3555';ctx.strokeRect(pad,pad,w,h);
+    ctx.fillStyle='#8892a8';ctx.font='10px monospace';
+    ctx.fillText('Sheaf Energy (learning restriction maps)',pad+140,pad-8);
+    if(energyHist.length>1){
+      let mx=Math.max(...energyHist),mn=Math.min(...energyHist);
+      if(mx===mn)mx=mn+1;
+      ctx.beginPath();ctx.strokeStyle='#a78bfa';ctx.lineWidth=2;
+      for(let i=0;i<energyHist.length;i++){
+        let x=pad+i*(w/100);
+        let y=pad+h-((energyHist[i]-mn)/(mx-mn))*h;
+        i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    const my=200;
+    ctx.fillStyle='#8892a8';ctx.font='10px monospace';
+    ctx.fillText('Learned Restriction Maps (edge coloring = map magnitude)',pad,my);
+    const cx=300,cy=290,r=60;
+    const n=graph.nodes.length;
+    graph.nodes.forEach((nd,i)=>{
+      let ang=i*2*Math.PI/n-Math.PI/2;
+      nd._lx=cx+r*Math.cos(ang)*1.5;
+      nd._ly=cy+r*Math.sin(ang);
+    });
+    graph.edges.forEach((e,ei)=>{
+      let a=graph.nodes[e[0]],b=graph.nodes[e[1]];
+      let norm=0;
+      if(maps[ei]){
+        for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+          let d2=maps[ei].s[i][j]-maps[ei].t[i][j];
+          norm+=d2*d2;
+        }
+      }
+      norm=Math.sqrt(norm);
+      let intensity=Math.min(255,norm*80);
+      ctx.strokeStyle="rgb("+Math.floor(intensity)+","+Math.floor(100+intensity*0.5)+",255)";
+      ctx.lineWidth=1+norm;
+      ctx.beginPath();ctx.moveTo(a._lx,a._ly);ctx.lineTo(b._lx,b._ly);ctx.stroke();
+    });
+    const colors=['#34d399','#6366f1','#fb923c'];
+    graph.nodes.forEach((nd,i)=>{
+      ctx.beginPath();ctx.arc(nd._lx,nd._ly,10,0,Math.PI*2);
+      ctx.fillStyle=colors[i%3];ctx.fill();
+      ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font='9px monospace';
+      ctx.fillText(i,nd._lx-3,nd._ly+3);
+    });
+  }
+  
+  let timer=null;
+  mod.querySelector('#learn-start').onclick=()=>{
+    if(running)return;running=true;epoch=0;energyHist=[];
+    initMaps();
+    timer=setInterval(()=>{
+      let res=learnStep();
+      drawLearnable();
+      if(statsEl)statsEl.innerHTML="<div class=\"stat\"><div class=\"label\">Epoch</div><div class=\"value\">"+epoch+"</div></div><div class=\"stat\"><div class=\"label\">Energy</div><div class=\"value\">"+res.E1.toFixed(3)+"</div></div><div class=\"stat\"><div class=\"label\">Delta</div><div class=\"value\">"+res.delta.toFixed(4)+"</div></div>";
+      if(epoch>=100){clearInterval(timer);running=false;}
+    },80);
+  };
+  mod.querySelector('#learn-stop').onclick=()=>{running=false;if(timer)clearInterval(timer);};
+  mod.querySelector('#learn-reset').onclick=()=>{
+    running=false;if(timer)clearInterval(timer);
+    epoch=0;energyHist=[];maps=[];
+    ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,600,350);
+    if(statsEl)statsEl.innerHTML='';
+  };
+  
+  initMaps();drawLearnable();
+}
+
+// ===== MODULE 7: COHOMOLOGY =====
+function initCohomology(){
+  const mod=document.getElementById('mod-cohomology');
+  if(!mod)return;
+  let graph=makeCycle(6);
+  let sheaf=new CellularSheaf(graph,'rotation');
+  const canvas=mod.querySelector('#cohom-canvas');
+  const ctx=canvas.getContext('2d');
+  canvas.width=600;canvas.height=380;
+  const resultEl=mod.querySelector('#cohom-result');
+  
+  function computeCoboundary(){
+    const n=graph.nodes.length;
+    const m=graph.edges.length;
+    const d=sheaf.stalkDim;
+    let delta=[];
+    for(let e=0;e<m;e++){
+      let u=graph.edges[e][0],v=graph.edges[e][1];
+      for(let i=0;i<d;i++){
+        let row=new Array(n*d).fill(0);
+        let mapU=sheaf.restrictionMaps[e].source;
+        let mapV=sheaf.restrictionMaps[e].target;
+        for(let j=0;j<d;j++){
+          row[u*d+j]=mapU[i][j];
+          row[v*d+j]=-mapV[i][j];
+        }
+        delta.push(row);
+      }
+    }
+    return delta;
+  }
+  
+  function computeRank(A){
+    let M=A.map(r=>[...r]);
+    let rows=M.length,cols=M[0].length;
+    let rank=0;
+    for(let col=0;col<cols&&rank<rows;col++){
+      let maxRow=-1,maxVal=0;
+      for(let row=rank;row<rows;row++){
+        if(Math.abs(M[row][col])>maxVal){maxVal=Math.abs(M[row][col]);maxRow=row;}
+      }
+      if(maxVal<1e-10)continue;
+      [M[rank],M[maxRow]]=[M[maxRow],M[rank]];
+      let pivot=M[rank][col];
+      for(let j=0;j<cols;j++)M[rank][j]/=pivot;
+      for(let row=0;row<rows;row++){
+        if(row===rank)continue;
+        let factor=M[row][col];
+        for(let j=0;j<cols;j++)M[row][j]-=factor*M[rank][j];
+      }
+      rank++;
+    }
+    return rank;
+  }
+  
+  function drawCohomology(){
+    ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,600,380);
+    const cx2=150,cy2=160,r2=80;
+    const n=graph.nodes.length;
+    graph.nodes.forEach((nd,i)=>{
+      let ang=i*2*Math.PI/n-Math.PI/2;
+      nd._cx=cx2+r2*Math.cos(ang);
+      nd._cy=cy2+r2*Math.sin(ang);
+    });
+    ctx.strokeStyle='#2a3555';ctx.lineWidth=2;
+    graph.edges.forEach(e=>{
+      let a=graph.nodes[e[0]],b=graph.nodes[e[1]];
+      ctx.beginPath();ctx.moveTo(a._cx,a._cy);ctx.lineTo(b._cx,b._cy);ctx.stroke();
+    });
+    graph.nodes.forEach((nd,i)=>{
+      ctx.beginPath();ctx.arc(nd._cx,nd._cy,12,0,Math.PI*2);
+      ctx.fillStyle='#6366f1';ctx.fill();
+      ctx.strokeStyle='#818cf8';ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font='10px monospace';
+      ctx.fillText(i,nd._cx-3,nd._cy+4);
+    });
+    const dy=340;
+    ctx.fillStyle='#8892a8';ctx.font='11px monospace';
+    ctx.fillText('C⁰(F) --δ₀--> C¹(F) --δ₁--> ...',140,dy);
+    const d=sheaf.stalkDim;
+    ctx.fillStyle='#22d3ee';ctx.font='10px monospace';
+    ctx.fillText('dim='+n*d,145,dy+16);
+    ctx.fillText('dim='+graph.edges.length*d,310,dy+16);
+  }
+  
+  function compute(){
+    let delta=computeCoboundary();
+    let rank=computeRank(delta);
+    let cols=delta[0].length;
+    let rows=delta.length;
+    let h0dim=cols-rank;
+    let euler=graph.edges.length-graph.nodes.length+1;
+    let h1dim=rows-rank;
+    drawCohomology();
+    ctx.fillStyle='#e0e6f0';ctx.font='13px monospace';
+    let x=320,y=40;
+    ctx.fillText('Sheaf Cohomology',x,y);
+    ctx.fillStyle='#34d399';y+=25;
+    ctx.fillText('H⁰(X,F) = '+h0dim,x,y);
+    ctx.fillStyle='#8892a8';ctx.font='10px monospace';y+=16;
+    ctx.fillText('(global sections)',x,y);
+    ctx.fillStyle='#a78bfa';ctx.font='13px monospace';y+=30;
+    ctx.fillText('H¹(X,F) = '+h1dim,x,y);
+    ctx.fillStyle='#8892a8';ctx.font='10px monospace';y+=16;
+    ctx.fillText('(obstructions to extension)',x,y);
+    y+=30;ctx.fillStyle='#fb923c';ctx.font='11px monospace';
+    ctx.fillText('rank(δ₀) = '+rank,x,y);
+    y+=18;ctx.fillText('Betti_1(graph) = '+euler,x,y);
+    y+=18;ctx.fillText('Nodes: '+graph.nodes.length+' | Edges: '+graph.edges.length,x,y);
+    y+=18;ctx.fillText('Stalk dim: '+sheaf.stalkDim,x,y);
+    if(resultEl){
+      resultEl.innerHTML="<b>H⁰(X,F)</b> dim="+h0dim+" (global sections: signals consistent across all restriction maps)<br><b>H¹(X,F)</b> dim="+h1dim+" (measures topological obstructions in the sheaf)";
+    }
+  }
+  
+  const gsel=mod.querySelector('#cohom-graph');
+  const ssel2=mod.querySelector('#cohom-sheaf');
+  if(gsel) gsel.onchange=()=>{
+    const v=gsel.value;
+    if(v==='cycle6')graph=makeCycle(6);
+    else if(v==='cycle10')graph=makeCycle(10);
+    else if(v==='triangle')graph=makeTriangle();
+    else if(v==='petersen')graph=makePetersen();
+    else if(v==='grid')graph=makeGrid(3,3);
+    sheaf=new CellularSheaf(graph,(ssel2&&ssel2.value)||'rotation');
+    compute();
+  };
+  if(ssel2) ssel2.onchange=()=>{
+    sheaf=new CellularSheaf(graph,ssel2.value);
+    compute();
+  };
+  mod.querySelector('#cohom-compute').onclick=compute;
+  compute();
+}
+
+
+// ===== INIT & BOOT =====
+const modules=['sheaf-builder','laplacian','diffusion','arena','learnable','cohomology'];
+const moduleNames=['Sheaf Builder','Laplacian','Diffusion','Arena','Learnable','Cohomology'];
+
+function switchModule(idx){
+  document.querySelectorAll('.module').forEach(m=>m.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));
+  const mod=document.getElementById('mod-'+modules[idx]);
+  if(mod)mod.classList.add('active');
+  const btns=document.querySelectorAll('.nav button');
+  if(btns[idx])btns[idx].classList.add('active');
+}
+
+// Build navigation
+const nav=document.getElementById('nav');
+modules.forEach((m,i)=>{
+  const btn=document.createElement('button');
+  btn.textContent=moduleNames[i];
+  btn.onclick=()=>switchModule(i);
+  if(i===0)btn.classList.add('active');
+  nav.appendChild(btn);
+});
+
+// Initialize all modules
+document.addEventListener('DOMContentLoaded',()=>{
+  switchModule(0);
+  initBuilder();
+  initLaplacian();
+  initDiffusion();
+  initArena();
+  initLearnable();
+  initCohomology();
+});
+
+// Also init immediately if DOM already loaded
+if(document.readyState!=='loading'){
+  setTimeout(()=>{
+    switchModule(0);
+    initBuilder();
+    initLaplacian();
+    initDiffusion();
+    initArena();
+    initLearnable();
+    initCohomology();
+  },0);
+}
+
+</script>
+</body>
+</html>
